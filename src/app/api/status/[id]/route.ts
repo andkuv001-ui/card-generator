@@ -8,19 +8,11 @@ export async function GET(
   try {
     const { id } = await params;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
 
     const { data: job, error } = await supabase
       .from('jobs')
       .select('id, status, result_urls, ai_generated_text, error_message, created_at, processing_completed_at')
       .eq('id', id)
-      .eq('user_id', user.id)
       .single();
 
     if (error || !job) {

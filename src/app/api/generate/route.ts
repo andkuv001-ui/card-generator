@@ -7,13 +7,6 @@ import { removeBackground, generateBackground } from '@/lib/image/background-rem
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
 
     const formData = await request.formData();
     const productName = formData.get('productName') as string | null;
@@ -32,22 +25,10 @@ export async function POST(request: NextRequest) {
 
     const price = priceStr ? parseFloat(priceStr) : null;
 
-    // Check credits
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('credits_remaining')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile || profile.credits_remaining <= 0) {
-      return NextResponse.json({ error: 'No credits remaining' }, { status: 403 });
-    }
-
     // Create job record
     const { data: job, error: jobError } = await supabase
       .from('jobs')
       .insert({
-        user_id: user.id,
         status: 'processing',
         platform: platform || 'avito',
         product_name: productName,
@@ -63,10 +44,8 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      // Step 1: Generate text with AI
       const aiText = await generateCardText(productName, features || '', price ?? undefined);
 
-      // Step 2: Remove background from product photo
       const photoBuffer = Buffer.from(await photo.arrayBuffer());
       let productNoBg: Buffer;
       try {
@@ -77,7 +56,6 @@ export async function POST(request: NextRequest) {
 
       const productBase64 = productNoBg.toString('base64');
 
-      // Step 3: Generate background (optional - use default if fails)
       let bgBase64: string | undefined;
       try {
         const bgBuffer = await generateBackground('product');
@@ -86,7 +64,6 @@ export async function POST(request: NextRequest) {
         bgBase64 = undefined;
       }
 
-      // Step 4: Generate card photos via Puppeteer
       const photos = await generateCardPhotos({
         productName,
         title: aiText.title,
@@ -99,11 +76,10 @@ export async function POST(request: NextRequest) {
         features: features || undefined,
       });
 
-      // Step 5: Upload results to Supabase Storage
       const resultUrls: Record<string, string> = {};
 
       for (const photo of photos) {
-        const path = `${user.id}/${job.id}/photo_${photo.index}.jpg`;
+        const path = `guest/${job.id}/photo_${photo.index}.jpg`;
         const { error: uploadError } = await supabase.storage
           .from('results')
           .upload(path, photo.buffer, {
@@ -117,23 +93,15 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Step 6: Update job
       await supabase
         .from('jobs')
         .update({
           status: 'completed',
           result_urls: resultUrls,
           ai_generated_text: aiText,
-          original_photo_url: `uploads/${user.id}/${job.id}/original.jpg`,
           processing_completed_at: new Date().toISOString(),
         })
         .eq('id', job.id);
-
-      // Step 7: Decrement credits
-      await supabase
-        .from('profiles')
-        .update({ credits_remaining: profile.credits_remaining - 1 })
-        .eq('id', user.id);
 
       return NextResponse.json({
         jobId: job.id,
