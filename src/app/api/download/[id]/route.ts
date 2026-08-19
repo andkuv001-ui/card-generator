@@ -41,7 +41,7 @@ export async function GET(
     const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
     const zipName = `${job.product_name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_')}_cards.zip`;
 
-    return new NextResponse(zipBuffer, {
+    return new NextResponse(new Uint8Array(zipBuffer), {
       headers: {
         'Content-Type': 'application/zip',
         'Content-Disposition': `attachment; filename="${zipName}"`,
