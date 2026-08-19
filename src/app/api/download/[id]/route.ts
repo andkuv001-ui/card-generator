@@ -35,7 +35,7 @@ export async function GET(
       const imageResponse = await fetch(url as string);
       if (!imageResponse.ok) continue;
       const buffer = Buffer.from(await imageResponse.arrayBuffer());
-      zip.file(`${key}.jpg`, buffer);
+      zip.file(`${key}.jpg`, new Uint8Array(buffer));
     }
 
     const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
