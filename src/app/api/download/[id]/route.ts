@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { ZipArchive } from 'archiver';
+import JSZip from 'jszip';
 
 export async function GET(
   _request: NextRequest,
@@ -29,22 +29,17 @@ export async function GET(
       return NextResponse.json({ error: 'No photos available' }, { status: 404 });
     }
 
-    const zipName = `${job.product_name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_')}_cards.zip`;
-
-    const chunks: Buffer[] = [];
-    const archive = new ZipArchive();
-
-    archive.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const zip = new JSZip();
 
     for (const [key, url] of photoEntries) {
       const imageResponse = await fetch(url as string);
       if (!imageResponse.ok) continue;
       const buffer = Buffer.from(await imageResponse.arrayBuffer());
-      archive.append(buffer, { name: `${key}.jpg` });
+      zip.file(`${key}.jpg`, buffer);
     }
 
-    await archive.finalize();
-    const zipBuffer = Buffer.concat(chunks);
+    const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+    const zipName = `${job.product_name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_')}_cards.zip`;
 
     return new NextResponse(zipBuffer, {
       headers: {
