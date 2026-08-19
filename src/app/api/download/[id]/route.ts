@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import JSZip from 'jszip';
 
 export async function GET(
   _request: NextRequest,
@@ -29,23 +28,22 @@ export async function GET(
       return NextResponse.json({ error: 'No photos available' }, { status: 404 });
     }
 
-    const zip = new JSZip();
+    // Return first photo as direct download
+    const firstEntry = photoEntries[0];
+    const imageUrl = firstEntry[1] as string;
 
-    for (const [key, url] of photoEntries) {
-      const imageResponse = await fetch(url as string);
-      if (!imageResponse.ok) continue;
-      const buffer = Buffer.from(await imageResponse.arrayBuffer());
-      zip.file(`${key}.jpg`, new Uint8Array(buffer));
+    const imageResponse = await fetch(imageUrl);
+    if (!imageResponse.ok) {
+      return NextResponse.json({ error: 'Failed to fetch image' }, { status: 500 });
     }
 
-    const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
-    const zipName = `${job.product_name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_')}_cards.zip`;
+    const imageBuffer = await imageResponse.arrayBuffer();
+    const filename = `${job.product_name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_')}_card.jpg`;
 
-    return new NextResponse(new Uint8Array(zipBuffer), {
+    return new NextResponse(imageBuffer, {
       headers: {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${zipName}"`,
-        'Content-Length': zipBuffer.length.toString(),
+        'Content-Type': 'image/jpeg',
+        'Content-Disposition': `attachment; filename="${filename}"`,
       },
     });
   } catch (error) {
